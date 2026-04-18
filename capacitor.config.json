@@ -1,0 +1,8 @@
+{
+  "appId": "de.aktivitaetstracker.app",
+  "appName": "Aktivitäts-Tracker",
+  "webDir": "www",
+  "plugins": {
+    "BackgroundGeolocation": {}
+  }
+}

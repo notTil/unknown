@@ -1,0 +1,12 @@
+{
+  "name": "aktivitaets-tracker",
+  "version": "1.0.0",
+  "dependencies": {
+    "@capacitor/android": "^5.7.8",
+    "@capacitor/core": "^5.7.8",
+    "@capacitor-community/background-geolocation": "^1.2.9"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^5.7.8"
+  }
+}

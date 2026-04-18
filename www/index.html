@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Aktivitäts-Tracker</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #1a1a2e;
+      color: #fff;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── Header ── */
+    #header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      background: #16213e;
+      border-bottom: 1px solid #0f3460;
+      z-index: 1000;
+      flex-shrink: 0;
+    }
+
+    #header h1 { font-size: 1rem; font-weight: 600; letter-spacing: 0.5px; }
+
+    #history-btn {
+      background: #0f3460;
+      border: none;
+      color: #fff;
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    #history-btn:hover { background: #1a4a80; }
+
+    /* ── Background tracking banner ── */
+    #bg-banner {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: #1b3a1b;
+      border-bottom: 1px solid #2d6a2d;
+      padding: 7px 16px;
+      font-size: 0.78rem;
+      color: #88dd88;
+      flex-shrink: 0;
+    }
+    #bg-banner.visible { display: flex; }
+    #bg-banner .dot {
+      width: 8px; height: 8px;
+      background: #4caf50;
+      border-radius: 50%;
+      animation: blink 1.2s infinite;
+      flex-shrink: 0;
+    }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+    /* ── Map ── */
+    #map { flex: 1; min-height: 0; }
+
+    /* ── Controls ── */
+    #controls {
+      background: #16213e;
+      border-top: 1px solid #0f3460;
+      padding: 14px 16px 20px;
+      flex-shrink: 0;
+      z-index: 1000;
+    }
+
+    #mode-selector {
+      display: flex;
+      background: #0f1b30;
+      border-radius: 12px;
+      padding: 3px;
+      margin-bottom: 12px;
+    }
+
+    .mode-btn {
+      flex: 1;
+      padding: 9px;
+      border: none;
+      border-radius: 10px;
+      background: transparent;
+      color: #8899aa;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .mode-btn.active[data-mode="fahrrad"] {
+      background: #2196F3;
+      color: #fff;
+      box-shadow: 0 2px 8px rgba(33,150,243,0.4);
+    }
+    .mode-btn.active[data-mode="fussgaenger"] {
+      background: #FF9800;
+      color: #fff;
+      box-shadow: 0 2px 8px rgba(255,152,0,0.4);
+    }
+
+    #track-btn {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 14px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+      letter-spacing: 0.5px;
+    }
+    #track-btn.start {
+      background: #4caf50;
+      color: #fff;
+      box-shadow: 0 4px 15px rgba(76,175,80,0.4);
+    }
+    #track-btn.stop {
+      background: #f44336;
+      color: #fff;
+      box-shadow: 0 4px 15px rgba(244,67,54,0.4);
+      animation: pulse 1.5s infinite;
+    }
+    @keyframes pulse {
+      0%,100% { box-shadow: 0 4px 15px rgba(244,67,54,0.4); }
+      50%      { box-shadow: 0 4px 25px rgba(244,67,54,0.7); }
+    }
+
+    #stats {
+      display: flex;
+      justify-content: space-around;
+      margin-top: 10px;
+      padding: 8px 0 0;
+      border-top: 1px solid #0f3460;
+      font-size: 0.78rem;
+      color: #8899aa;
+    }
+    .stat-item { text-align: center; }
+    .stat-value { font-size: 1rem; font-weight: 700; color: #fff; display: block; }
+
+    /* ── History Panel ── */
+    #history-panel {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      z-index: 2000;
+      display: none;
+      align-items: flex-end;
+    }
+    #history-panel.open { display: flex; }
+
+    #history-content {
+      background: #16213e;
+      border-radius: 20px 20px 0 0;
+      width: 100%;
+      max-height: 75vh;
+      display: flex;
+      flex-direction: column;
+      padding-bottom: env(safe-area-inset-bottom, 0);
+    }
+
+    #history-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px 12px;
+      border-bottom: 1px solid #0f3460;
+    }
+    #history-header h2 { font-size: 1rem; }
+
+    #clear-all-btn {
+      background: #3a1a1a;
+      border: 1px solid #f44336;
+      color: #f44336;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+    #close-history-btn {
+      background: none;
+      border: none;
+      color: #8899aa;
+      font-size: 1.4rem;
+      cursor: pointer;
+      line-height: 1;
+      margin-left: 10px;
+    }
+
+    #track-list {
+      overflow-y: auto;
+      padding: 10px 16px;
+      flex: 1;
+    }
+
+    .track-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      background: #0f1b30;
+      border-radius: 12px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      border: 2px solid transparent;
+      transition: border-color 0.2s;
+    }
+    .track-item:hover { border-color: #1a4a80; }
+
+    .track-color-dot {
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .track-info { flex: 1; }
+    .track-title { font-size: 0.9rem; font-weight: 600; }
+    .track-meta { font-size: 0.75rem; color: #8899aa; margin-top: 2px; }
+
+    .track-delete-btn {
+      background: none;
+      border: none;
+      color: #556677;
+      font-size: 1.1rem;
+      cursor: pointer;
+      padding: 4px 8px;
+      transition: color 0.2s;
+    }
+    .track-delete-btn:hover { color: #f44336; }
+
+    .empty-msg {
+      text-align: center;
+      color: #556677;
+      padding: 40px 0;
+      font-size: 0.9rem;
+    }
+
+    /* ── Map overlays ── */
+    .location-dot {
+      width: 18px; height: 18px;
+      background: #fff;
+      border-radius: 50%;
+      border: 3px solid #2196F3;
+      box-shadow: 0 0 0 4px rgba(33,150,243,0.25);
+    }
+  </style>
+</head>
+<body>
+
+<div id="header">
+  <h1>🗺 Aktivitäts-Tracker</h1>
+  <button id="history-btn">📋 Verlauf</button>
+</div>
+
+<div id="bg-banner">
+  <span class="dot"></span>
+  Hintergrund-Tracking aktiv – läuft auch bei gesperrtem Bildschirm
+</div>
+
+<div id="map"></div>
+
+<div id="controls">
+  <div id="mode-selector">
+    <button class="mode-btn active" data-mode="fahrrad">🚲 Fahrrad</button>
+    <button class="mode-btn" data-mode="fussgaenger">🚶 Zu Fuß</button>
+  </div>
+  <button id="track-btn" class="start">▶ Tracking starten</button>
+  <div id="stats">
+    <div class="stat-item">
+      <span class="stat-value" id="stat-dist">—</span>
+      Strecke
+    </div>
+    <div class="stat-item">
+      <span class="stat-value" id="stat-time">—</span>
+      Zeit
+    </div>
+    <div class="stat-item">
+      <span class="stat-value" id="stat-count">0</span>
+      Tracks
+    </div>
+  </div>
+</div>
+
+<div id="history-panel">
+  <div id="history-content">
+    <div id="history-header">
+      <h2>📋 Verlauf</h2>
+      <div style="display:flex;align-items:center;gap:8px">
+        <button id="clear-all-btn">Alle löschen</button>
+        <button id="close-history-btn">✕</button>
+      </div>
+    </div>
+    <div id="track-list"></div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ── Constants ──────────────────────────────────────────────────────────────
+const COLORS = { fahrrad: '#2196F3', fussgaenger: '#FF9800' };
+const STORAGE_KEY = 'activity_tracks_v1';
+
+// ── State ──────────────────────────────────────────────────────────────────
+let map, locationMarker;
+let tracking = false;
+let currentMode = 'fahrrad';
+let currentTrack = null;
+let watchId = null;
+let startTime = null;
+let timerInterval = null;
+let tracks = [];
+let drawnPolylines = {};
+let activePolyline = null;
+let isNative = false;
+
+// ── Init ───────────────────────────────────────────────────────────────────
+function init() {
+  tracks = loadTracks();
+
+  // Detect native Capacitor app
+  isNative = typeof window.Capacitor !== 'undefined' && window.Capacitor.isNativePlatform();
+
+  initMap();
+  drawAllTracks();
+  updateStatCount();
+  bindEvents();
+}
+
+function initMap() {
+  map = L.map('map', { zoomControl: true, attributionControl: false });
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+  map.setView([48.1374, 11.5755], 13);
+
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(pos => {
+      map.setView([pos.coords.latitude, pos.coords.longitude], 15);
+      updateLocationMarker(pos.coords.latitude, pos.coords.longitude);
+    }, null, { enableHighAccuracy: true });
+  }
+}
+
+// ── Tracking ───────────────────────────────────────────────────────────────
+async function startTracking() {
+  currentTrack = {
+    id: Date.now(),
+    mode: currentMode,
+    color: COLORS[currentMode],
+    points: [],
+    startTime: new Date().toISOString(),
+    endTime: null
+  };
+
+  activePolyline = L.polyline([], {
+    color: COLORS[currentMode],
+    weight: 5,
+    opacity: 0.85,
+    lineJoin: 'round'
+  }).addTo(map);
+
+  tracking = true;
+  startTime = Date.now();
+  timerInterval = setInterval(updateTimerDisplay, 1000);
+  updateTrackBtn();
+  disableModeButtons(true);
+
+  if (isNative) {
+    await startBackgroundTracking();
+  } else {
+    startBrowserTracking();
+  }
+}
+
+async function startBackgroundTracking() {
+  const { BackgroundGeolocation } = window.Capacitor.Plugins;
+  try {
+    watchId = await BackgroundGeolocation.addWatcher(
+      {
+        backgroundMessage: currentMode === 'fahrrad'
+          ? '🚲 Fahrrad-Track wird aufgezeichnet'
+          : '🚶 Fußgänger-Track wird aufgezeichnet',
+        backgroundTitle: 'Aktivitäts-Tracker',
+        requestPermissions: true,
+        stale: false,
+        distanceFilter: 8
+      },
+      (location, error) => {
+        if (error) {
+          if (error.code === 'NOT_AUTHORIZED') {
+            alert('Standort-Berechtigung fehlt.\nBitte in den Einstellungen aktivieren.');
+            stopTracking();
+          }
+          return;
+        }
+        onPosition(location.latitude, location.longitude);
+      }
+    );
+    document.getElementById('bg-banner').classList.add('visible');
+  } catch (e) {
+    console.error('Background geolocation not available, falling back:', e);
+    startBrowserTracking();
+  }
+}
+
+function startBrowserTracking() {
+  if (!navigator.geolocation) {
+    alert('Dein Browser unterstützt keine Standortbestimmung.');
+    stopTracking();
+    return;
+  }
+  watchId = navigator.geolocation.watchPosition(
+    pos => onPosition(pos.coords.latitude, pos.coords.longitude),
+    err => console.warn('GPS-Fehler:', err.message),
+    { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
+  );
+}
+
+async function stopTracking() {
+  if (isNative && watchId) {
+    try {
+      const { BackgroundGeolocation } = window.Capacitor.Plugins;
+      await BackgroundGeolocation.removeWatcher({ id: watchId });
+    } catch (e) { console.error(e); }
+    document.getElementById('bg-banner').classList.remove('visible');
+  } else if (watchId !== null) {
+    navigator.geolocation.clearWatch(watchId);
+  }
+  watchId = null;
+
+  clearInterval(timerInterval);
+  timerInterval = null;
+
+  if (currentTrack && currentTrack.points.length >= 2) {
+    currentTrack.endTime = new Date().toISOString();
+    tracks.push(currentTrack);
+    saveTracks();
+    if (activePolyline) drawnPolylines[currentTrack.id] = activePolyline;
+  } else if (activePolyline) {
+    map.removeLayer(activePolyline);
+  }
+
+  activePolyline = null;
+  currentTrack = null;
+  tracking = false;
+  startTime = null;
+
+  updateTrackBtn();
+  updateStatCount();
+  disableModeButtons(false);
+  resetStatDisplay();
+}
+
+function onPosition(lat, lng) {
+  updateLocationMarker(lat, lng);
+  if (!currentTrack) return;
+
+  currentTrack.points.push({ lat, lng, t: Date.now() });
+  if (activePolyline) {
+    activePolyline.setLatLngs(currentTrack.points.map(p => [p.lat, p.lng]));
+  }
+  map.panTo([lat, lng], { animate: true });
+  updateDistDisplay();
+}
+
+// ── Location marker ────────────────────────────────────────────────────────
+function updateLocationMarker(lat, lng) {
+  const icon = L.divIcon({
+    className: '',
+    html: '<div class="location-dot"></div>',
+    iconSize: [18, 18],
+    iconAnchor: [9, 9]
+  });
+  if (!locationMarker) {
+    locationMarker = L.marker([lat, lng], { icon, zIndexOffset: 1000 }).addTo(map);
+  } else {
+    locationMarker.setLatLng([lat, lng]);
+  }
+}
+
+// ── Drawing ────────────────────────────────────────────────────────────────
+function drawAllTracks() {
+  Object.values(drawnPolylines).forEach(p => map.removeLayer(p));
+  drawnPolylines = {};
+
+  tracks.forEach(track => {
+    if (track.points.length < 2) return;
+    const pl = L.polyline(track.points.map(p => [p.lat, p.lng]), {
+      color: track.color,
+      weight: 4,
+      opacity: 0.75,
+      lineJoin: 'round'
+    }).addTo(map);
+    pl.bindTooltip(modeLabel(track.mode), { sticky: true });
+    drawnPolylines[track.id] = pl;
+  });
+}
+
+// ── UI ─────────────────────────────────────────────────────────────────────
+function updateTrackBtn() {
+  const btn = document.getElementById('track-btn');
+  if (tracking) {
+    btn.textContent = '⏹ Tracking stoppen';
+    btn.className = 'stop';
+  } else {
+    btn.textContent = '▶ Tracking starten';
+    btn.className = 'start';
+  }
+}
+
+function disableModeButtons(disabled) {
+  document.querySelectorAll('.mode-btn').forEach(b => {
+    b.disabled = disabled;
+    b.style.opacity = disabled ? '0.4' : '1';
+    b.style.cursor = disabled ? 'not-allowed' : 'pointer';
+  });
+}
+
+function updateTimerDisplay() {
+  if (!startTime) return;
+  document.getElementById('stat-time').textContent =
+    formatDuration(Math.floor((Date.now() - startTime) / 1000));
+}
+
+function updateDistDisplay() {
+  if (!currentTrack) return;
+  document.getElementById('stat-dist').textContent =
+    formatDistance(calcDistance(currentTrack.points));
+}
+
+function resetStatDisplay() {
+  document.getElementById('stat-dist').textContent = '—';
+  document.getElementById('stat-time').textContent = '—';
+}
+
+function updateStatCount() {
+  document.getElementById('stat-count').textContent = tracks.length;
+}
+
+// ── History Panel ──────────────────────────────────────────────────────────
+function openHistory() {
+  renderTrackList();
+  document.getElementById('history-panel').classList.add('open');
+}
+
+function closeHistory() {
+  document.getElementById('history-panel').classList.remove('open');
+}
+
+function renderTrackList() {
+  const list = document.getElementById('track-list');
+  if (tracks.length === 0) {
+    list.innerHTML = '<p class="empty-msg">Noch keine Tracks aufgezeichnet.</p>';
+    return;
+  }
+
+  list.innerHTML = '';
+  [...tracks].reverse().forEach(track => {
+    const dist = calcDistance(track.points);
+    const dur = track.endTime
+      ? Math.floor((new Date(track.endTime) - new Date(track.startTime)) / 1000)
+      : 0;
+
+    const item = document.createElement('div');
+    item.className = 'track-item';
+    item.innerHTML = `
+      <div class="track-color-dot" style="background:${track.color}"></div>
+      <div class="track-info">
+        <div class="track-title">${modeLabel(track.mode)}</div>
+        <div class="track-meta">${formatDate(track.startTime)} · ${formatDistance(dist)} · ${formatDuration(dur)}</div>
+      </div>
+      <button class="track-delete-btn" data-id="${track.id}" title="Löschen">🗑</button>
+    `;
+
+    item.addEventListener('click', e => {
+      if (e.target.closest('.track-delete-btn')) return;
+      flyToTrack(track);
+      closeHistory();
+    });
+    item.querySelector('.track-delete-btn').addEventListener('click', e => {
+      e.stopPropagation();
+      deleteTrack(track.id);
+    });
+    list.appendChild(item);
+  });
+}
+
+function flyToTrack(track) {
+  if (track.points.length === 0) return;
+  map.fitBounds(L.latLngBounds(track.points.map(p => [p.lat, p.lng])), {
+    padding: [40, 40],
+    animate: true
+  });
+}
+
+function deleteTrack(id) {
+  tracks = tracks.filter(t => t.id !== id);
+  saveTracks();
+  if (drawnPolylines[id]) {
+    map.removeLayer(drawnPolylines[id]);
+    delete drawnPolylines[id];
+  }
+  updateStatCount();
+  renderTrackList();
+}
+
+function clearAllTracks() {
+  if (!confirm('Alle Tracks wirklich löschen?')) return;
+  tracks = [];
+  saveTracks();
+  drawAllTracks();
+  updateStatCount();
+  renderTrackList();
+}
+
+// ── Persistence ────────────────────────────────────────────────────────────
+function loadTracks() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
+  catch { return []; }
+}
+
+function saveTracks() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(tracks));
+}
+
+// ── Math ───────────────────────────────────────────────────────────────────
+function calcDistance(points) {
+  let total = 0;
+  for (let i = 1; i < points.length; i++) total += haversine(points[i - 1], points[i]);
+  return total;
+}
+
+function haversine(a, b) {
+  const R = 6371000;
+  const dLat = rad(b.lat - a.lat);
+  const dLng = rad(b.lng - a.lng);
+  const x = Math.sin(dLat / 2) ** 2
+          + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+}
+
+function rad(deg) { return deg * Math.PI / 180; }
+
+// ── Format ─────────────────────────────────────────────────────────────────
+function formatDistance(m) {
+  return m >= 1000 ? (m / 1000).toFixed(2) + ' km' : Math.round(m) + ' m';
+}
+
+function formatDuration(secs) {
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = secs % 60;
+  return h > 0
+    ? `${h}:${String(m).padStart(2,'0')}h`
+    : `${m}:${String(s).padStart(2,'0')}`;
+}
+
+function formatDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' })
+    + ' ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+}
+
+function modeLabel(mode) {
+  return mode === 'fahrrad' ? '🚲 Fahrrad' : '🚶 Zu Fuß';
+}
+
+// ── Events ─────────────────────────────────────────────────────────────────
+function bindEvents() {
+  document.getElementById('track-btn').addEventListener('click', () => {
+    tracking ? stopTracking() : startTracking();
+  });
+
+  document.querySelectorAll('.mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (tracking) return;
+      currentMode = btn.dataset.mode;
+      document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+
+  document.getElementById('history-btn').addEventListener('click', openHistory);
+  document.getElementById('close-history-btn').addEventListener('click', closeHistory);
+  document.getElementById('clear-all-btn').addEventListener('click', clearAllTracks);
+
+  document.getElementById('history-panel').addEventListener('click', e => {
+    if (e.target === document.getElementById('history-panel')) closeHistory();
+  });
+}
+
+// ── Start ──────────────────────────────────────────────────────────────────
+init();
+</script>
+</body>
+</html>
